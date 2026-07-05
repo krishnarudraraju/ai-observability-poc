@@ -1,0 +1,34 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ["alertname", "service"]
+  group_wait: 5s       # was 10s — send faster for demo
+  group_interval: 30s
+  repeat_interval: 1h
+  receiver: ai-agent-webhook
+
+  routes:
+    # Critical alerts go directly — no batching delay
+    - match:
+        severity: critical
+      receiver: ai-agent-webhook
+      group_wait: 0s   # immediate
+      repeat_interval: 30m
+
+receivers:
+  - name: ai-agent-webhook
+    webhook_configs:
+      - url: "http://ai-agent:5000/webhook"
+        send_resolved: true
+        max_alerts: 10
+        http_config:
+          follow_redirects: true
+
+inhibit_rules:
+  # Suppress warning if critical is already firing for same service
+  - source_match:
+      severity: critical
+    target_match:
+      severity: warning
+    equal: ["service"]

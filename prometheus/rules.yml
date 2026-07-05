@@ -1,0 +1,108 @@
+groups:
+  - name: demo-app-alerts
+    interval: 15s   # evaluate every 15s for faster demo
+    rules:
+
+      # ── High Error Rate ─────────────────────────────────────────────────────
+      - alert: HighErrorRate
+        expr: demo_error_rate > 0.05
+        for: 20s     # was 1m
+        labels:
+          severity: warning
+          service: demo-app
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is {{ $value | humanizePercentage }} (threshold: 5%)"
+
+      - alert: CriticalErrorRate
+        expr: demo_error_rate > 0.10
+        for: 10s     # was 30s
+        labels:
+          severity: critical
+          service: demo-app
+        annotations:
+          summary: "Critical error rate"
+          description: "Error rate is {{ $value | humanizePercentage }} — service may be degraded"
+
+      # ── Memory ──────────────────────────────────────────────────────────────
+      - alert: HighMemoryUsage
+        expr: demo_memory_usage_bytes > 400 * 1024 * 1024
+        for: 20s     # was 2m
+        labels:
+          severity: warning
+          service: demo-app
+        annotations:
+          summary: "Memory usage above 400MB"
+          description: "Current memory: {{ $value | humanize1024 }}B"
+
+      - alert: MemoryLeakSuspected
+        expr: |
+          (
+            demo_memory_usage_bytes - demo_memory_usage_bytes offset 10m
+          ) / demo_memory_usage_bytes offset 10m > 0.30
+        for: 1m      # needs offset data, can't go lower
+        labels:
+          severity: warning
+          service: demo-app
+        annotations:
+          summary: "Possible memory leak — 30%+ growth in 10 minutes"
+          description: "Memory grew by {{ $value | humanizePercentage }} in the last 10 minutes"
+
+      # ── CPU ─────────────────────────────────────────────────────────────────
+      - alert: HighCPUUsage
+        expr: demo_cpu_usage_percent > 70
+        for: 20s     # was 2m
+        labels:
+          severity: warning
+          service: demo-app
+        annotations:
+          summary: "CPU usage above 70%"
+          description: "CPU at {{ $value | humanize }}%"
+
+      # ── Latency ─────────────────────────────────────────────────────────────
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            rate(demo_http_request_duration_seconds_bucket[5m])
+          ) > 1.0
+        for: 20s     # was 2m
+        labels:
+          severity: warning
+          service: demo-app
+        annotations:
+          summary: "P95 latency above 1s"
+          description: "P95 latency is {{ $value | humanizeDuration }}"
+
+      # ── Traffic Spike ────────────────────────────────────────────────────────
+      - alert: TrafficSpike
+        expr: |
+          rate(demo_http_requests_total[2m])
+            > 3 * avg_over_time(rate(demo_http_requests_total[2m])[10m:1m])
+        for: 20s     # was 1m
+        labels:
+          severity: warning
+          service: demo-app
+        annotations:
+          summary: "Unusual traffic spike detected"
+          description: "Request rate is 3x above 10-minute average"
+
+      # ── Queue Depth ──────────────────────────────────────────────────────────
+      - alert: QueueDepthHigh
+        expr: demo_queue_depth > 50
+        for: 30s     # was 3m
+        labels:
+          severity: warning
+          service: demo-app
+        annotations:
+          summary: "Job queue depth is high"
+          description: "Queue depth: {{ $value }} jobs"
+
+      # ── Disk Prediction (predict_linear example) ─────────────────────────────
+      # Uncomment if you mount node exporters
+      # - alert: DiskWillFillIn6Hours
+      #   expr: predict_linear(node_filesystem_avail_bytes{mountpoint="/"}[1h], 6 * 3600) < 0
+      #   for: 5m
+      #   labels:
+      #     severity: critical
+      #   annotations:
+      #     summary: "Disk predicted to fill in 6 hours"
